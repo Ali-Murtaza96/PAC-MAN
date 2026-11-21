@@ -1,0 +1,137 @@
+
+INCLUDE Irvine32.inc
+
+ROWS            = 15
+COLS            = 21
+MAZE_SIZE       = ROWS * COLS
+X0              = 2
+Y0              = 3
+HELP_X          = X0 + COLS * 2 + 3
+MSG_ROW         = Y0 + ROWS + 1
+NUM_GHOSTS      = 3
+START_LIVES     = 3
+FRIGHT_TIME     = 50
+BASE_DELAY      = 110
+MIN_DELAY       = 60
+PAC_START_ROW   = 11
+PAC_START_COL   = 10
+HOUSE_ROW       = 6
+HOUSE_COL       = 10
+
+DIR_UP          = 0
+DIR_RIGHT       = 1
+DIR_DOWN        = 2
+DIR_LEFT        = 3
+DIR_NONE        = 4
+
+ST_WAIT         = 0
+ST_CHASE        = 1
+ST_FRIGHT       = 2
+
+GS_PLAY         = 0
+GS_DEAD         = 1
+GS_QUIT         = 2
+
+KEY_LEFT        = 25h
+KEY_UP          = 26h
+KEY_RIGHT       = 27h
+KEY_DOWN        = 28h
+KEY_ESC         = 1Bh
+
+GetCell          PROTO, rowIn:DWORD, colIn:DWORD
+SetCell          PROTO, rowIn:DWORD, colIn:DWORD, valIn:DWORD
+NextPos          PROTO, rowIn:DWORD, colIn:DWORD, dirIn:DWORD
+CanEnter         PROTO, rowIn:DWORD, colIn:DWORD, ghostFlag:DWORD
+Manhattan        PROTO, r1:DWORD, c1:DWORD, r2:DWORD, c2:DWORD
+GotoCell         PROTO, rowIn:DWORD, colIn:DWORD
+DrawTile         PROTO, rowIn:DWORD, colIn:DWORD
+DrawGhost        PROTO, idxIn:DWORD
+ComputeTarget    PROTO, idxIn:DWORD
+ChooseDirection  PROTO, idxIn:DWORD
+UpdateGhost      PROTO, idxIn:DWORD
+
+.data
+
+mazeTemplate    BYTE "#####################"
+                BYTE "#o........#........o#"
+                BYTE "#.###.###.#.###.###.#"
+                BYTE "#...................#"
+                BYTE "#.###.#.......#.###.#"
+                BYTE "#......###-###......#"
+                BYTE " ......#     #...... "
+                BYTE "#......#######......#"
+                BYTE "#.###.#.......#.###.#"
+                BYTE "#...................#"
+                BYTE "#.###.###.#.###.###.#"
+                BYTE "#o..#...........#..o#"
+                BYTE "###.#.#.#####.#.#.###"
+                BYTE "#...................#"
+                BYTE "#####################"
+
+maze            BYTE MAZE_SIZE DUP(?)
+
+dRow            SBYTE -1, 0, 1, 0
+dCol            SBYTE  0, 1, 0, -1
+opposite        BYTE 2, 3, 0, 1, 4
+
+pRow            DWORD ?
+pCol            DWORD ?
+pDir            DWORD ?
+pNext           DWORD ?
+
+gRow            DWORD NUM_GHOSTS DUP(0)
+gCol            DWORD NUM_GHOSTS DUP(0)
+gDir            DWORD NUM_GHOSTS DUP(DIR_NONE)
+gState          DWORD NUM_GHOSTS DUP(ST_WAIT)
+gTimer          DWORD NUM_GHOSTS DUP(0)
+
+gStartRow       DWORD 4, 6, 6
+gStartCol       DWORD 10, 9, 11
+gRelease        DWORD 0, 25, 60
+gColor          DWORD lightRed, lightMagenta, brown
+
+tgtRow          DWORD ?
+tgtCol          DWORD ?
+
+score           DWORD 0
+lives           DWORD 0
+level           DWORD 1
+dotsLeft        DWORD 0
+frightTimer     DWORD 0
+ghostCombo      DWORD 0
+tickCount       DWORD 0
+tickDelay       DWORD BASE_DELAY
+gameState       DWORD GS_PLAY
+
+strScore        BYTE "SCORE: ",0
+strLives        BYTE "LIVES: ",0
+strLevel        BYTE "LEVEL: ",0
+strPad          BYTE "      ",0
+
+msgReady        BYTE "  READY!          ",0
+msgPaused       BYTE "  PAUSED (P)      ",0
+msgOuch         BYTE "  OUCH!           ",0
+msgClear        BYTE "  LEVEL CLEAR!    ",0
+msgBlank        BYTE "                                        ",0
+msgOver         BYTE "GAME OVER   Final score: ",0
+msgRestart      BYTE "R = play again, any other key = quit",0
+
+hTitle          BYTE "P A C - M A N   (x86 ASM)",0
+hBlank          BYTE " ",0
+hKeys1          BYTE "Arrows / WASD : move",0
+hKeys2          BYTE "P : pause    ESC : quit",0
+
+hLeg0           BYTE "C  Pac-Man",0
+hLeg1           BYTE "M  Ghost (red = chaser)",0
+hLeg2           BYTE "M  Ghost (pink = ambusher)",0
+hLeg3           BYTE "M  Ghost (brown = shy)",0
+hLeg4           BYTE "o  Power pellet",0
+hLeg5           BYTE ".  Dot (10 pts)",0
+
+HELP_LINES      = 11
+
+helpTable       DWORD OFFSET hTitle, OFFSET hBlank, OFFSET hKeys1, OFFSET hKeys2
+                DWORD OFFSET hBlank, OFFSET hLeg0, OFFSET hLeg1, OFFSET hLeg2
+                DWORD OFFSET hLeg3, OFFSET hLeg4, OFFSET hLeg5
+
+.code
