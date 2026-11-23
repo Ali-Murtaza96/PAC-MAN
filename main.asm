@@ -135,3 +135,76 @@ helpTable       DWORD OFFSET hTitle, OFFSET hBlank, OFFSET hKeys1, OFFSET hKeys2
                 DWORD OFFSET hLeg3, OFFSET hLeg4, OFFSET hLeg5
 
 .code
+GetCell PROC, rowIn:DWORD, colIn:DWORD
+
+    mov   eax, rowIn
+    imul  eax, eax, COLS
+    add   eax, colIn
+    movzx eax, BYTE PTR maze[eax]
+    ret
+
+GetCell ENDP
+
+
+SetCell PROC USES eax ebx, rowIn:DWORD, colIn:DWORD, valIn:DWORD
+
+    mov   eax, rowIn
+    imul  eax, eax, COLS
+    add   eax, colIn
+    mov   ebx, valIn
+    mov   BYTE PTR maze[eax], bl
+    ret
+
+SetCell ENDP
+
+
+NextPos PROC USES ebx, rowIn:DWORD, colIn:DWORD, dirIn:DWORD
+
+    mov   ebx, dirIn
+
+    movsx eax, SBYTE PTR dRow[ebx]
+    add   eax, rowIn
+
+    movsx edx, SBYTE PTR dCol[ebx]
+    add   edx, colIn
+
+    cmp   edx, -1
+    jne   np_chkRight
+
+    mov   edx, COLS - 1
+    jmp   np_done
+
+np_chkRight:
+    cmp   edx, COLS
+    jne   np_done
+
+    xor   edx, edx
+
+np_done:
+    ret
+
+NextPos ENDP
+
+
+CanEnter PROC, rowIn:DWORD, colIn:DWORD, ghostFlag:DWORD
+
+    INVOKE GetCell, rowIn, colIn
+
+    cmp   al, '#'
+    je    ce_no
+
+    cmp   ghostFlag, 0
+    jne   ce_yes
+
+    cmp   al, '-'
+    je    ce_no
+
+ce_yes:
+    mov   eax, 1
+    ret
+
+ce_no:
+    xor   eax, eax
+    ret
+
+CanEnter ENDP
