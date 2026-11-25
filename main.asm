@@ -1,4 +1,3 @@
-
 INCLUDE Irvine32.inc
 
 ROWS            = 15
@@ -208,3 +207,23 @@ ce_no:
     ret
 
 CanEnter ENDP
+
+
+Manhattan PROC USES edx, r1:DWORD, c1:DWORD, r2:DWORD, c2:DWORD
+
+    mov   eax, r1
+    sub   eax, r2
+    jns   mh_1
+    neg   eax
+
+mh_1:
+    mov   edx, c1
+    sub   edx, c2
+    jns   mh_2
+    neg   edx
+
+mh_2:
+    add   eax, edx
+    ret
+
+Manhattan ENDP
