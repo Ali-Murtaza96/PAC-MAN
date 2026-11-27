@@ -1,3 +1,4 @@
+
 INCLUDE Irvine32.inc
 
 ROWS            = 15
@@ -207,8 +208,6 @@ ce_no:
     ret
 
 CanEnter ENDP
-
-
 Manhattan PROC USES edx, r1:DWORD, c1:DWORD, r2:DWORD, c2:DWORD
 
     mov   eax, r1
@@ -227,3 +226,110 @@ mh_2:
     ret
 
 Manhattan ENDP
+
+GotoCell PROC USES eax edx, rowIn:DWORD, colIn:DWORD
+
+    mov   eax, rowIn
+    add   eax, Y0
+    mov   dh, al
+
+    mov   eax, colIn
+    shl   eax, 1
+    add   eax, X0
+    mov   dl, al
+
+    call  Gotoxy
+    ret
+
+GotoCell ENDP
+
+
+DrawTile PROC USES eax ebx, rowIn:DWORD, colIn:DWORD
+
+    INVOKE GetCell, rowIn, colIn
+    mov   bl, al
+
+    INVOKE GotoCell, rowIn, colIn
+
+    cmp   bl, '#'
+    je    dt_wall
+
+    cmp   bl, '.'
+    je    dt_dot
+
+    cmp   bl, 'o'
+    je    dt_pellet
+
+    cmp   bl, '-'
+    je    dt_door
+
+    mov   eax, black
+    call  SetTextColor
+    mov   al, ' '
+    jmp   dt_put
+
+dt_wall:
+    mov   eax, blue * 16
+    call  SetTextColor
+    mov   al, ' '
+    call  WriteChar
+    jmp   dt_second
+
+dt_dot:
+    mov   eax, lightGray
+    call  SetTextColor
+    mov   al, '.'
+    jmp   dt_put
+
+dt_pellet:
+    mov   eax, white
+    call  SetTextColor
+    mov   al, 'o'
+    jmp   dt_put
+
+dt_door:
+    mov   eax, lightMagenta
+    call  SetTextColor
+    mov   al, '-'
+    call  WriteChar
+    jmp   dt_second
+
+dt_put:
+    call  WriteChar
+    mov   al, ' '
+    jmp   dt_second
+
+dt_second:
+    mov   al, ' '
+    cmp   bl, '-'
+    jne   dt_out
+    mov   al, '-'
+
+dt_out:
+    call  WriteChar
+    ret
+
+DrawTile ENDP
+
+
+DrawMaze PROC USES esi edi
+
+    xor   esi, esi
+
+dm_row:
+    xor   edi, edi
+
+dm_col:
+    INVOKE DrawTile, esi, edi
+
+    inc   edi
+    cmp   edi, COLS
+    jb    dm_col
+
+    inc   esi
+    cmp   esi, ROWS
+    jb    dm_row
+
+    ret
+
+DrawMaze ENDP
