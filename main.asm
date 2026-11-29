@@ -333,3 +333,102 @@ dm_col:
     ret
 
 DrawMaze ENDP
+
+
+DrawPacman PROC USES eax edx
+
+    INVOKE GotoCell, pRow, pCol
+
+    mov   eax, yellow
+    call  SetTextColor
+
+    mov   al, 'C'
+    test  tickCount, 1
+    jz    dp_put
+    mov   al, 'O'
+
+dp_put:
+    call  WriteChar
+
+    mov   al, ' '
+    call  WriteChar
+
+    ret
+
+DrawPacman ENDP
+
+
+DrawGhost PROC USES eax edx esi, idxIn:DWORD
+
+    mov   esi, idxIn
+
+    INVOKE GotoCell, gRow[esi*4], gCol[esi*4]
+
+    cmp   gState[esi*4], ST_FRIGHT
+    jne   dg_normal
+
+    mov   eax, lightBlue
+    cmp   frightTimer, 12
+    ja    dg_set
+
+    test  tickCount, 2
+    jz    dg_set
+
+    mov   eax, white
+    jmp   dg_set
+
+dg_normal:
+    mov   eax, gColor[esi*4]
+
+dg_set:
+    call  SetTextColor
+
+    mov   al, 'M'
+    call  WriteChar
+
+    mov   al, ' '
+    call  WriteChar
+
+    ret
+
+DrawGhost ENDP
+
+
+DrawEntities PROC USES edx esi
+
+    xor   esi, esi
+
+de_loop:
+    INVOKE DrawGhost, esi
+
+    inc   esi
+    cmp   esi, NUM_GHOSTS
+    jb    de_loop
+
+    call  DrawPacman
+
+    mov   dl, 0
+    mov   dh, MSG_ROW + 3
+    call  Gotoxy
+
+    ret
+
+DrawEntities ENDP
+
+
+EraseEntities PROC USES esi
+
+    INVOKE DrawTile, pRow, pCol
+
+    xor   esi, esi
+
+ee_loop:
+    INVOKE DrawTile, gRow[esi*4], gCol[esi*4]
+
+    inc   esi
+    cmp   esi, NUM_GHOSTS
+    jb    ee_loop
+
+    ret
+
+EraseEntities ENDP
