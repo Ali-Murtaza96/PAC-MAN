@@ -432,3 +432,101 @@ ee_loop:
     ret
 
 EraseEntities ENDP
+DrawHUD PROC USES eax edx
+
+    mov   eax, white
+    call  SetTextColor
+
+    mov   dl, X0
+    mov   dh, 0
+    call  Gotoxy
+
+    mov   edx, OFFSET strScore
+    call  WriteString
+
+    mov   eax, score
+    call  WriteDec
+
+    mov   edx, OFFSET strPad
+    call  WriteString
+
+    mov   dl, X0 + 22
+    mov   dh, 0
+    call  Gotoxy
+
+    mov   edx, OFFSET strLives
+    call  WriteString
+
+    mov   eax, lives
+    call  WriteDec
+
+    mov   dl, X0
+    mov   dh, 1
+    call  Gotoxy
+
+    mov   edx, OFFSET strLevel
+    call  WriteString
+
+    mov   eax, level
+    call  WriteDec
+
+    ret
+
+DrawHUD ENDP
+
+
+DrawHelp PROC USES eax ebx ecx edx esi
+
+    mov   eax, lightGray
+    call  SetTextColor
+
+    mov   esi, OFFSET helpTable
+    mov   ecx, HELP_LINES
+    mov   ebx, Y0
+
+dh_loop:
+    mov   dh, bl
+    mov   dl, HELP_X
+    call  Gotoxy
+
+    mov   edx, [esi]
+    call  WriteString
+
+    add   esi, 4
+    inc   ebx
+
+    loop  dh_loop
+
+    ret
+
+DrawHelp ENDP
+
+
+ShowMessage PROC USES eax edx
+
+    push  edx
+
+    mov   dl, X0
+    mov   dh, MSG_ROW
+    call  Gotoxy
+
+    mov   eax, yellow
+    call  SetTextColor
+
+    pop   edx
+    call  WriteString
+
+    ret
+
+ShowMessage ENDP
+
+
+ClearMessage PROC USES edx
+
+    mov   edx, OFFSET msgBlank
+    call  ShowMessage
+
+    ret
+
+ClearMessage ENDP
+
