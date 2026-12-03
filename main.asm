@@ -530,3 +530,160 @@ ClearMessage PROC USES edx
 
 ClearMessage ENDP
 
+
+HandleInput PROC USES eax edx
+
+hi_next:
+    call  ReadKey
+    jz    hi_done
+
+    cmp   dx, KEY_UP
+    je    hi_up
+    cmp   dx, KEY_DOWN
+    je    hi_down
+    cmp   dx, KEY_LEFT
+    je    hi_left
+    cmp   dx, KEY_RIGHT
+    je    hi_right
+    cmp   dx, KEY_ESC
+    je    hi_quit
+
+    or    al, 20h
+
+    cmp   al, 'w'
+    je    hi_up
+    cmp   al, 's'
+    je    hi_down
+    cmp   al, 'a'
+    je    hi_left
+    cmp   al, 'd'
+    je    hi_right
+    cmp   al, 'p'
+    je    hi_pause
+
+    jmp   hi_next
+
+hi_up:
+    mov   pNext, DIR_UP
+    jmp   hi_next
+
+hi_down:
+    mov   pNext, DIR_DOWN
+    jmp   hi_next
+
+hi_left:
+    mov   pNext, DIR_LEFT
+    jmp   hi_next
+
+hi_right:
+    mov   pNext, DIR_RIGHT
+    jmp   hi_next
+
+hi_pause:
+    call  PauseGame
+    jmp   hi_next
+
+hi_quit:
+    mov   gameState, GS_QUIT
+
+hi_done:
+    ret
+
+HandleInput ENDP
+
+
+PauseGame PROC USES eax edx
+
+    mov   edx, OFFSET msgPaused
+    call  ShowMessage
+
+pg_wait:
+    call  ReadChar
+    or    al, 20h
+    cmp   al, 'p'
+    jne   pg_wait
+
+    call  ClearMessage
+    ret
+
+PauseGame ENDP
+
+
+MovePacman PROC USES eax ebx ecx edx
+
+    cmp   pNext, DIR_NONE
+    je    mp_straight
+
+    INVOKE NextPos, pRow, pCol, pNext
+    INVOKE CanEnter, eax, edx, 0
+
+    test  eax, eax
+    jz    mp_straight
+
+    mov   eax, pNext
+    mov   pDir, eax
+    mov   pNext, DIR_NONE
+
+mp_straight:
+    cmp   pDir, DIR_NONE
+    je    mp_done
+
+    INVOKE NextPos, pRow, pCol, pDir
+
+    mov   ebx, eax
+    mov   ecx, edx
+
+    INVOKE CanEnter, ebx, ecx, 0
+
+    test  eax, eax
+    jz    mp_blocked
+
+    INVOKE DrawTile, pRow, pCol
+
+    mov   pRow, ebx
+    mov   pCol, ecx
+
+    call  EatItem
+    jmp   mp_done
+
+mp_blocked:
+    mov   pDir, DIR_NONE
+
+mp_done:
+    ret
+
+MovePacman ENDP
+
+
+EatItem PROC USES eax
+
+    INVOKE GetCell, pRow, pCol
+
+    cmp   al, '.'
+    je    ei_dot
+
+    cmp   al, 'o'
+    je    ei_pellet
+
+    ret
+
+ei_dot:
+    add   score, 10
+    jmp   ei_eaten
+
+ei_pellet:
+    add   score, 50
+    mov   frightTimer, FRIGHT_TIME
+    mov   ghostCombo, 0
+
+    call  FrightenGhosts
+
+ei_eaten:
+    dec   dotsLeft
+
+    INVOKE SetCell, pRow, pCol, ' '
+
+    call  DrawHUD
+    ret
+
+EatItem ENDP
