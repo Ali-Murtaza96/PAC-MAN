@@ -687,3 +687,179 @@ ei_eaten:
     ret
 
 EatItem ENDP
+ComputeTarget PROC USES eax ebx ecx edx esi, idxIn:DWORD
+
+    mov   esi, idxIn
+
+    mov   eax, gRow[esi*4]
+    mov   ebx, gCol[esi*4]
+
+    cmp   eax, 5
+    jb    ct_outside
+    cmp   eax, 6
+    ja    ct_outside
+    cmp   ebx, 8
+    jb    ct_outside
+    cmp   ebx, 12
+    ja    ct_outside
+
+    mov   tgtRow, 4
+    mov   tgtCol, 10
+    ret
+
+ct_outside:
+    cmp   esi, 1
+    je    ct_pinky
+    cmp   esi, 2
+    je    ct_clyde
+
+ct_blinky:
+    mov   eax, pRow
+    mov   tgtRow, eax
+    mov   eax, pCol
+    mov   tgtCol, eax
+    ret
+
+ct_pinky:
+    mov   ecx, pDir
+    cmp   ecx, DIR_NONE
+    je    ct_blinky
+
+    mov   eax, pRow
+    mov   ebx, pCol
+
+    movsx edx, SBYTE PTR dRow[ecx]
+    shl   edx, 2
+    add   eax, edx
+
+    movsx edx, SBYTE PTR dCol[ecx]
+    shl   edx, 2
+    add   ebx, edx
+
+    cmp   eax, 0
+    jge   ct_r1
+    xor   eax, eax
+
+ct_r1:
+    cmp   eax, ROWS - 1
+    jle   ct_r2
+    mov   eax, ROWS - 1
+
+ct_r2:
+    cmp   ebx, 0
+    jge   ct_c1
+    xor   ebx, ebx
+
+ct_c1:
+    cmp   ebx, COLS - 1
+    jle   ct_c2
+    mov   ebx, COLS - 1
+
+ct_c2:
+    mov   tgtRow, eax
+    mov   tgtCol, ebx
+    ret
+
+ct_clyde:
+    INVOKE Manhattan, gRow[esi*4], gCol[esi*4], pRow, pCol
+
+    cmp   eax, 8
+    ja    ct_blinky
+
+    mov   tgtRow, ROWS - 2
+    mov   tgtCol, 1
+    ret
+
+ComputeTarget ENDP
+
+
+ChooseDirection PROC USES ebx ecx edx esi edi, idxIn:DWORD
+
+    LOCAL bestDir:DWORD, bestScore:DWORD
+    LOCAL nr:DWORD, nc:DWORD, reverseDir:DWORD
+
+    mov   esi, idxIn
+
+    INVOKE ComputeTarget, esi
+
+    mov   bestDir, DIR_NONE
+    mov   bestScore, 7FFFFFFFh
+    mov   reverseDir, DIR_NONE
+
+    mov   ebx, gDir[esi*4]
+
+    cmp   ebx, DIR_NONE
+    je    cd_scan
+
+    movzx eax, opposite[ebx]
+    mov   reverseDir, eax
+
+cd_scan:
+    xor   edi, edi
+
+cd_try:
+    cmp   edi, reverseDir
+    je    cd_next
+
+    INVOKE NextPos, gRow[esi*4], gCol[esi*4], edi
+
+    mov   nr, eax
+    mov   nc, edx
+
+    INVOKE CanEnter, nr, nc, 1
+
+    test  eax, eax
+    jz    cd_next
+
+    INVOKE GetCell, nr, nc
+
+    cmp   al, '-'
+    jne   cd_score
+
+    cmp   edi, DIR_DOWN
+    je    cd_next
+
+cd_score:
+    cmp   gState[esi*4], ST_FRIGHT
+    jne   cd_chase
+
+    mov   eax, 100
+    call  RandomRange
+    jmp   cd_have
+
+cd_chase:
+    INVOKE Manhattan, nr, nc, tgtRow, tgtCol
+
+cd_have:
+    cmp   eax, bestScore
+    jge   cd_next
+
+    mov   bestScore, eax
+    mov   bestDir, edi
+
+cd_next:
+    inc   edi
+    cmp   edi, 4
+    jb    cd_try
+
+    cmp   bestDir, DIR_NONE
+    jne   cd_finish
+
+    cmp   reverseDir, DIR_NONE
+    je    cd_finish
+
+    INVOKE NextPos, gRow[esi*4], gCol[esi*4], reverseDir
+
+    INVOKE CanEnter, eax, edx, 1
+
+    test  eax, eax
+    jz    cd_finish
+
+    mov   eax, reverseDir
+    mov   bestDir, eax
+
+cd_finish:
+    mov   eax, bestDir
+    ret
+
+ChooseDirection ENDP
