@@ -863,3 +863,132 @@ cd_finish:
     ret
 
 ChooseDirection ENDP
+
+
+UpdateGhost PROC USES eax ebx ecx edx esi, idxIn:DWORD
+
+    mov   esi, idxIn
+
+    mov   eax, gState[esi*4]
+
+    cmp   eax, ST_WAIT
+    jne   ug_active
+
+    dec   gTimer[esi*4]
+    jnz   ug_done
+
+    mov   gState[esi*4], ST_CHASE
+    jmp   ug_done
+
+ug_active:
+    cmp   eax, ST_FRIGHT
+    jne   ug_normalSpeed
+
+    test  tickCount, 1
+    jnz   ug_done
+
+    jmp   ug_move
+
+ug_normalSpeed:
+    mov   eax, tickCount
+    and   eax, 7
+    cmp   eax, 7
+    je    ug_done
+
+ug_move:
+    INVOKE ChooseDirection, esi
+
+    cmp   eax, DIR_NONE
+    je    ug_done
+
+    mov   gDir[esi*4], eax
+    mov   ebx, eax
+
+    INVOKE DrawTile, gRow[esi*4], gCol[esi*4]
+
+    INVOKE NextPos, gRow[esi*4], gCol[esi*4], ebx
+
+    mov   gRow[esi*4], eax
+    mov   gCol[esi*4], edx
+
+ug_done:
+    ret
+
+UpdateGhost ENDP
+
+
+UpdateGhosts PROC USES esi
+
+    xor   esi, esi
+
+ugs_loop:
+    INVOKE UpdateGhost, esi
+
+    inc   esi
+    cmp   esi, NUM_GHOSTS
+    jb    ugs_loop
+
+    ret
+
+UpdateGhosts ENDP
+
+
+FrightenGhosts PROC USES eax ebx esi
+
+    xor   esi, esi
+
+fg_loop:
+    cmp   gState[esi*4], ST_CHASE
+    jne   fg_next
+
+    mov   gState[esi*4], ST_FRIGHT
+
+    mov   ebx, gDir[esi*4]
+    movzx eax, opposite[ebx]
+
+    mov   gDir[esi*4], eax
+
+fg_next:
+    inc   esi
+    cmp   esi, NUM_GHOSTS
+    jb    fg_loop
+
+    ret
+
+FrightenGhosts ENDP
+
+
+EndFright PROC USES esi
+
+    xor   esi, esi
+
+ef_loop:
+    cmp   gState[esi*4], ST_FRIGHT
+    jne   ef_next
+
+    mov   gState[esi*4], ST_CHASE
+
+ef_next:
+    inc   esi
+    cmp   esi, NUM_GHOSTS
+    jb    ef_loop
+
+    ret
+
+EndFright ENDP
+
+
+UpdateFright PROC
+
+    cmp   frightTimer, 0
+    je    uf_done
+
+    dec   frightTimer
+    jnz   uf_done
+
+    call  EndFright
+
+uf_done:
+    ret
+
+UpdateFright ENDP
