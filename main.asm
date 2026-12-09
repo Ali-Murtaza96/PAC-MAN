@@ -1,4 +1,3 @@
-
 INCLUDE Irvine32.inc
 
 ROWS            = 15
@@ -49,8 +48,40 @@ DrawGhost        PROTO, idxIn:DWORD
 ComputeTarget    PROTO, idxIn:DWORD
 ChooseDirection  PROTO, idxIn:DWORD
 UpdateGhost      PROTO, idxIn:DWORD
+GetGlyph PROTO, fieldIn:DWORD
 
 .data
+
+NUM_PACKS       = 4
+PACK_SIZE       = 10
+G_PAC_OPEN      = 0
+G_PAC_CLOSED    = 1
+G_GHOST         = 2
+G_FRIGHT        = 3
+G_DOT           = 4
+G_PELLET        = 5
+G_WALL          = 6
+G_WALL_MODE     = 7
+G_DOOR          = 8
+LEGEND_ITEMS    = 5
+
+packTable       BYTE 'C', 'O', 'M', 'W', '.', 'o', '#', 0, '-', 0
+                BYTE 2, 1, 234, 232, 250, 254, 178, 1, 196, 0
+                BYTE 2, 1, 5, 3, 250, 4, 177, 1, 205, 0
+                BYTE '@', '0', '&', '%', '.', '*', '+', 1, '=', 0
+
+curPack         DWORD 0
+
+pn0             BYTE "Classic    ",0
+pn1             BYTE "Retro CP437",0
+pn2             BYTE "Suits      ",0
+pn3             BYTE "Minimal    ",0
+
+packNames       DWORD OFFSET pn0, OFFSET pn1, OFFSET pn2, OFFSET pn3
+
+legendFields    BYTE G_PAC_OPEN, G_GHOST, G_FRIGHT, G_DOT, G_PELLET
+legendColors    BYTE yellow, lightRed, lightBlue, lightGray, white
+strIcons        BYTE "ICONS (T): ",0
 
 mazeTemplate    BYTE "#####################"
                 BYTE "#o........#........o#"
@@ -992,3 +1023,190 @@ uf_done:
     ret
 
 UpdateFright ENDP
+
+GetGlyph PROC USES ebx, fieldIn:DWORD
+
+    mov   ebx, curPack
+    imul  ebx, ebx, PACK_SIZE
+    add   ebx, fieldIn
+    movzx eax, BYTE PTR packTable[ebx]
+
+    ret
+
+GetGlyph ENDP
+
+DrawLegend PROC USES eax ebx edx esi
+
+    mov   dl, HELP_X
+    mov   dh, Y0 + HELP_LINES + 1
+    call  Gotoxy
+
+    mov   eax, white
+    call  SetTextColor
+
+    mov   edx, OFFSET strIcons
+    call  WriteString
+
+    mov   ebx, curPack
+    mov   edx, packNames[ebx*4]
+    call  WriteString
+
+    mov   dl, HELP_X
+    mov   dh, Y0 + HELP_LINES + 3
+    call  Gotoxy
+
+    xor   esi, esi
+
+lg_loop:
+    movzx eax, legendColors[esi]
+    call  SetTextColor
+
+    movzx eax, legendFields[esi]
+    INVOKE GetGlyph, eax
+
+    call  WriteChar
+
+    mov   al, ' '
+    call  WriteChar
+    call  WriteChar
+
+    inc   esi
+    cmp   esi, LEGEND_ITEMS
+    jb    lg_loop
+
+    ret
+
+DrawLegend ENDP
+
+NextPack PROC
+
+    inc   curPack
+    cmp   curPack, NUM_PACKS
+    jb    nx_redraw
+
+    mov   curPack, 0
+
+nx_redraw:
+    call  DrawMaze
+    call  DrawEntities
+    call  DrawLegend
+
+    ret
+
+NextPack ENDP
+
+CheckCollisions PROC USES eax ecx esi
+
+    xor   esi, esi
+
+cc_loop:
+    cmp   gState[esi*4], ST_WAIT
+    je    cc_next
+
+    mov   eax, gRow[esi*4]
+    cmp   eax, pRow
+    jne   cc_next
+
+    mov   eax, gCol[esi*4]
+    cmp   eax, pCol
+    jne   cc_next
+
+    cmp   gState[esi*4], ST_FRIGHT
+    je    cc_eat
+
+    call  LoseLife
+    ret
+
+cc_eat:
+    mov   eax, 200
+    mov   ecx, ghostCombo
+    shl   eax, cl
+
+    add   score, eax
+    inc   ghostCombo
+
+    INVOKE DrawTile, gRow[esi*4], gCol[esi*4]
+
+    mov   gRow[esi*4], HOUSE_ROW
+    mov   gCol[esi*4], HOUSE_COL
+    mov   gDir[esi*4], DIR_NONE
+    mov   gState[esi*4], ST_WAIT
+    mov   gTimer[esi*4], 25
+
+    call  DrawHUD
+
+cc_next:
+    inc   esi
+    cmp   esi, NUM_GHOSTS
+    jb    cc_loop
+
+    ret
+
+CheckCollisions ENDP
+
+LoseLife PROC USES eax edx
+
+    dec   lives
+    call  DrawHUD
+
+    mov   edx, OFFSET msgOuch
+    call  ShowMessage
+
+    mov   eax, 900
+    call  Delay
+
+    call  EraseEntities
+
+    cmp   lives, 0
+    jne   ll_respawn
+
+    mov   gameState, GS_DEAD
+    ret
+
+ll_respawn:
+    mov   frightTimer, 0
+
+    call  ResetEntities
+    call  DrawEntities
+    call  ClearMessage
+
+    ret
+
+LoseLife ENDP
+
+ResetEntities PROC USES eax esi
+
+    mov   pRow, PAC_START_ROW
+    mov   pCol, PAC_START_COL
+    mov   pDir, DIR_NONE
+    mov   pNext, DIR_NONE
+
+    xor   esi, esi
+
+re_loop:
+    mov   eax, gStartRow[esi*4]
+    mov   gRow[esi*4], eax
+
+    mov   eax, gStartCol[esi*4]
+    mov   gCol[esi*4], eax
+
+    mov   gDir[esi*4], DIR_NONE
+
+    mov   eax, gRelease[esi*4]
+    mov   gTimer[esi*4], eax
+
+    mov   gState[esi*4], ST_WAIT
+
+    test  eax, eax
+    jnz   re_next
+
+    mov   gState[esi*4], ST_CHASE
+
+re_next:
+    inc   esi
+    cmp   esi, NUM_GHOSTS
+    jb    re_loop
+
+    ret
+
+ResetEntities ENDP
