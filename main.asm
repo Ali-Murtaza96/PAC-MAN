@@ -1210,3 +1210,209 @@ re_next:
     ret
 
 ResetEntities ENDP
+CountDots PROC USES eax ebx ecx esi
+
+    xor   eax, eax
+    mov   esi, OFFSET maze
+    mov   ecx, MAZE_SIZE
+
+cdt_loop:
+    mov   bl, [esi]
+
+    cmp   bl, '.'
+    je    cdt_count
+
+    cmp   bl, 'o'
+    jne   cdt_next
+
+cdt_count:
+    inc   eax
+
+cdt_next:
+    inc   esi
+    loop  cdt_loop
+
+    mov   dotsLeft, eax
+
+    ret
+
+CountDots ENDP
+CountDots PROC USES eax ebx ecx esi
+
+    xor   eax, eax
+    mov   esi, OFFSET maze
+    mov   ecx, MAZE_SIZE
+
+cdt_loop:
+    mov   bl, [esi]
+
+    cmp   bl, '.'
+    je    cdt_count
+
+    cmp   bl, 'o'
+    jne   cdt_next
+
+cdt_count:
+    inc   eax
+
+cdt_next:
+    inc   esi
+    loop  cdt_loop
+
+    mov   dotsLeft, eax
+
+    ret
+
+CountDots ENDP
+
+LoadLevel PROC USES eax ebx ecx edx esi edi
+
+    cld
+
+    mov   esi, OFFSET mazeTemplate
+    mov   edi, OFFSET maze
+    mov   ecx, MAZE_SIZE
+
+    rep   movsb
+
+    call  CountDots
+
+    mov   frightTimer, 0
+    mov   gameState, GS_PLAY
+
+    mov   eax, BASE_DELAY
+    mov   ebx, level
+    dec   ebx
+
+    imul  ebx, ebx, 10
+    sub   eax, ebx
+
+    cmp   eax, MIN_DELAY
+    jge   ll_speedOk
+
+    mov   eax, MIN_DELAY
+
+ll_speedOk:
+    mov   tickDelay, eax
+
+    call  DrawMaze
+    call  DrawHUD
+    call  ResetEntities
+    call  DrawEntities
+
+    mov   edx, OFFSET msgReady
+    call  ShowMessage
+
+    mov   eax, 1200
+    call  Delay
+
+    call  ClearMessage
+
+    ret
+
+LoadLevel ENDP
+
+LevelComplete PROC USES eax edx
+
+    mov   eax, level
+    imul  eax, eax, 100
+
+    add   score, eax
+    inc   level
+
+    mov   edx, OFFSET msgClear
+    call  ShowMessage
+
+    mov   eax, 1200
+    call  Delay
+
+    call  EraseEntities
+    call  LoadLevel
+
+    ret
+
+LevelComplete ENDP
+
+NewGame PROC USES eax
+
+    mov   score, 0
+    mov   lives, START_LIVES
+    mov   level, 1
+
+    mov   eax, lightGray
+    call  SetTextColor
+
+    call  Clrscr
+    call  DrawHelp
+    call  DrawLegend
+    call  LoadLevel
+
+    ret
+
+NewGame ENDP
+
+ShowGameOver PROC USES eax edx
+
+    mov   dl, X0
+    mov   dh, MSG_ROW
+    call  Gotoxy
+
+    mov   eax, lightRed
+    call  SetTextColor
+
+    mov   edx, OFFSET msgOver
+    call  WriteString
+
+    mov   eax, score
+    call  WriteDec
+
+    mov   dl, X0
+    mov   dh, MSG_ROW + 1
+    call  Gotoxy
+
+    mov   eax, white
+    call  SetTextColor
+
+    mov   edx, OFFSET msgRestart
+    call  WriteString
+
+    mov   eax, 700
+    call  Delay
+
+sg_drain:
+    call  ReadKey
+    jnz   sg_drain
+
+    ret
+
+ShowGameOver ENDP
+
+main PROC
+
+    call  Randomize
+
+play_again:
+    call  NewGame
+    call  GameLoop
+
+    cmp   gameState, GS_QUIT
+    je    quit_game
+
+    call  ShowGameOver
+    call  ReadChar
+
+    or    al, 20h
+    cmp   al, 'r'
+    je    play_again
+
+quit_game:
+    mov   eax, lightGray
+    call  SetTextColor
+
+    call  Clrscr
+
+    exit
+
+main ENDP
+
+END main
