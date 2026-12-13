@@ -150,14 +150,14 @@ msgRestart      BYTE "R = play again, any other key = quit",0
 hTitle          BYTE "P A C - M A N   (x86 ASM)",0
 hBlank          BYTE " ",0
 hKeys1          BYTE "Arrows / WASD : move",0
-hKeys2          BYTE "P : pause    ESC : quit",0
+hKeys2          BYTE "P pause  T icons  ESC quit",0
 
-hLeg0           BYTE "C  Pac-Man",0
-hLeg1           BYTE "M  Ghost (red = chaser)",0
-hLeg2           BYTE "M  Ghost (pink = ambusher)",0
-hLeg3           BYTE "M  Ghost (brown = shy)",0
-hLeg4           BYTE "o  Power pellet",0
-hLeg5           BYTE ".  Dot (10 pts)",0
+hLeg0           BYTE "Pac-Man = yellow",0
+hLeg1           BYTE "Red ghost: chaser",0
+hLeg2           BYTE "Pink ghost: ambusher",0
+hLeg3           BYTE "Brown ghost: shy",0
+hLeg4           BYTE "Blue ghost: eatable",0
+hLeg5           BYTE "Dot 10 / pellet 50 pts",0
 
 HELP_LINES      = 11
 
@@ -300,28 +300,41 @@ DrawTile PROC USES eax ebx, rowIn:DWORD, colIn:DWORD
     jmp   dt_put
 
 dt_wall:
+    INVOKE GetGlyph, G_WALL_MODE
+    test  eax, eax
+    jnz   dt_wallGlyph
+
     mov   eax, blue * 16
     call  SetTextColor
     mov   al, ' '
     call  WriteChar
     jmp   dt_second
 
+dt_wallGlyph:
+    mov   eax, lightBlue
+    call  SetTextColor
+    INVOKE GetGlyph, G_WALL
+    call  WriteChar
+    INVOKE GetGlyph, G_WALL
+    call  WriteChar
+    ret
+
 dt_dot:
     mov   eax, lightGray
     call  SetTextColor
-    mov   al, '.'
+    INVOKE GetGlyph, G_DOT
     jmp   dt_put
 
 dt_pellet:
     mov   eax, white
     call  SetTextColor
-    mov   al, 'o'
+    INVOKE GetGlyph, G_PELLET
     jmp   dt_put
 
 dt_door:
     mov   eax, lightMagenta
     call  SetTextColor
-    mov   al, '-'
+    INVOKE GetGlyph, G_DOOR
     call  WriteChar
     jmp   dt_second
 
@@ -334,7 +347,7 @@ dt_second:
     mov   al, ' '
     cmp   bl, '-'
     jne   dt_out
-    mov   al, '-'
+    INVOKE GetGlyph, G_DOOR
 
 dt_out:
     call  WriteChar
@@ -373,10 +386,10 @@ DrawPacman PROC USES eax edx
     mov   eax, yellow
     call  SetTextColor
 
-    mov   al, 'C'
+    INVOKE GetGlyph, G_PAC_OPEN
     test  tickCount, 1
     jz    dp_put
-    mov   al, 'O'
+    INVOKE GetGlyph, G_PAC_CLOSED
 
 dp_put:
     call  WriteChar
@@ -389,7 +402,7 @@ dp_put:
 DrawPacman ENDP
 
 
-DrawGhost PROC USES eax edx esi, idxIn:DWORD
+DrawGhost PROC USES eax ebx edx esi, idxIn:DWORD
 
     mov   esi, idxIn
 
@@ -398,6 +411,7 @@ DrawGhost PROC USES eax edx esi, idxIn:DWORD
     cmp   gState[esi*4], ST_FRIGHT
     jne   dg_normal
 
+    mov   ebx, G_FRIGHT
     mov   eax, lightBlue
     cmp   frightTimer, 12
     ja    dg_set
@@ -409,12 +423,13 @@ DrawGhost PROC USES eax edx esi, idxIn:DWORD
     jmp   dg_set
 
 dg_normal:
+    mov   ebx, G_GHOST
     mov   eax, gColor[esi*4]
 
 dg_set:
     call  SetTextColor
 
-    mov   al, 'M'
+    INVOKE GetGlyph, ebx
     call  WriteChar
 
     mov   al, ' '
@@ -591,6 +606,8 @@ hi_next:
     je    hi_right
     cmp   al, 'p'
     je    hi_pause
+    cmp   al, 't'
+    je    hi_theme
 
     jmp   hi_next
 
@@ -612,6 +629,10 @@ hi_right:
 
 hi_pause:
     call  PauseGame
+    jmp   hi_next
+
+hi_theme:
+    call  NextPack
     jmp   hi_next
 
 hi_quit:
@@ -1210,3 +1231,227 @@ re_next:
     ret
 
 ResetEntities ENDP
+
+CountDots PROC USES eax ebx ecx esi
+
+    xor   eax, eax
+    mov   esi, OFFSET maze
+    mov   ecx, MAZE_SIZE
+
+cdt_loop:
+    mov   bl, [esi]
+
+    cmp   bl, '.'
+    je    cdt_count
+
+    cmp   bl, 'o'
+    jne   cdt_next
+
+cdt_count:
+    inc   eax
+
+cdt_next:
+    inc   esi
+    loop  cdt_loop
+
+    mov   dotsLeft, eax
+
+    ret
+
+CountDots ENDP
+
+LoadLevel PROC USES eax ebx ecx edx esi edi
+
+    cld
+
+    mov   esi, OFFSET mazeTemplate
+    mov   edi, OFFSET maze
+    mov   ecx, MAZE_SIZE
+
+    rep   movsb
+
+    call  CountDots
+
+    mov   frightTimer, 0
+    mov   gameState, GS_PLAY
+
+    mov   eax, BASE_DELAY
+    mov   ebx, level
+    dec   ebx
+
+    imul  ebx, ebx, 10
+    sub   eax, ebx
+
+    cmp   eax, MIN_DELAY
+    jge   ll_speedOk
+
+    mov   eax, MIN_DELAY
+
+ll_speedOk:
+    mov   tickDelay, eax
+
+    call  DrawMaze
+    call  DrawHUD
+    call  ResetEntities
+    call  DrawEntities
+
+    mov   edx, OFFSET msgReady
+    call  ShowMessage
+
+    mov   eax, 1200
+    call  Delay
+
+    call  ClearMessage
+
+    ret
+
+LoadLevel ENDP
+
+LevelComplete PROC USES eax edx
+
+    mov   eax, level
+    imul  eax, eax, 100
+
+    add   score, eax
+    inc   level
+
+    mov   edx, OFFSET msgClear
+    call  ShowMessage
+
+    mov   eax, 1200
+    call  Delay
+
+    call  EraseEntities
+    call  LoadLevel
+
+    ret
+
+LevelComplete ENDP
+
+NewGame PROC USES eax
+
+    mov   score, 0
+    mov   lives, START_LIVES
+    mov   level, 1
+
+    mov   eax, lightGray
+    call  SetTextColor
+
+    call  Clrscr
+    call  DrawHelp
+    call  DrawLegend
+    call  LoadLevel
+
+    ret
+
+NewGame ENDP
+
+ShowGameOver PROC USES eax edx
+
+    mov   dl, X0
+    mov   dh, MSG_ROW
+    call  Gotoxy
+
+    mov   eax, lightRed
+    call  SetTextColor
+
+    mov   edx, OFFSET msgOver
+    call  WriteString
+
+    mov   eax, score
+    call  WriteDec
+
+    mov   dl, X0
+    mov   dh, MSG_ROW + 1
+    call  Gotoxy
+
+    mov   eax, white
+    call  SetTextColor
+
+    mov   edx, OFFSET msgRestart
+    call  WriteString
+
+    mov   eax, 700
+    call  Delay
+
+sg_drain:
+    call  ReadKey
+    jnz   sg_drain
+
+    ret
+
+ShowGameOver ENDP
+
+GameLoop PROC
+
+game_loop:
+    cmp gameState, GS_PLAY
+    jne gl_done
+
+    call HandleInput
+
+    cmp gameState, GS_PLAY
+    jne gl_done
+
+    call MovePacman
+    call CheckCollisions
+
+    cmp gameState, GS_PLAY
+    jne gl_done
+
+    call UpdateFright
+    call UpdateGhosts
+    call CheckCollisions
+
+    cmp gameState, GS_PLAY
+    jne gl_done
+
+    cmp dotsLeft, 0
+    jne gl_draw
+
+    call LevelComplete
+
+gl_draw:
+    call DrawEntities
+
+    inc tickCount
+
+    mov eax, tickDelay
+    call Delay
+
+    jmp game_loop
+
+gl_done:
+    ret
+
+GameLoop ENDP
+
+main PROC
+
+    call  Randomize
+
+play_again:
+    call  NewGame
+    call  GameLoop
+
+    cmp   gameState, GS_QUIT
+    je    quit_game
+
+    call  ShowGameOver
+    call  ReadChar
+
+    or    al, 20h
+    cmp   al, 'r'
+    je    play_again
+
+quit_game:
+    mov   eax, lightGray
+    call  SetTextColor
+
+    call  Clrscr
+
+    exit
+
+main ENDP
+
+END main
